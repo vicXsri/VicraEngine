@@ -1,6 +1,6 @@
-# Retro Console
+# Vicra Engine
 
-A work in progress handheld gaming console built with STM32H743 and LVGL.
+A lightweight game framework for microcontrollers, currently developed as an STM32H743 handheld console using LVGL. Work in progress.
 Created by **vicXsri**. Firmware version **0.0.1**.
 
 ## Features
