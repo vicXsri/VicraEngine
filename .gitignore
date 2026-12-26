@@ -1,0 +1,61 @@
+# Generated build files
+/Debug/
+/Release/
+/build/
+*.o
+*.d
+*.su
+*.cyclo
+*.elf
+*.hex
+*.bin
+*.map
+*.list
+*.lst
+
+# Local IDE and tooling state
+/.metadata/
+/.settings/
+/.codex/
+/.agents/
+/graphify-out/
+*.launch
+*.log
+*.tmp
+*.bak
+__pycache__/
+Thumbs.db
+.DS_Store
+
+# External audio assets are not distributed with the firmware
+*.pcm
+*.wav
+*.mp3
+*.m4a
+*.flac
+
+# Keep .project and .cproject: they are required for CubeIDE import.
+
+# Local Graphify indexes and configuration
+.graphify*
+graphify-out/
+
+# Agent instructions
+AGENTS.md
+AGENT.md
+agent.md
+agents.md
+
+# Local project notes; retain public repository documentation
+/*.md
+!/README.md
+!/LICENSE.md
+!/THIRD_PARTY_NOTICES.md
+!/CONTRIBUTING.md
+!/CHANGELOG.md
+
+# Local PowerShell helpers; retain the required build fix
+*.ps1
+*.psm1
+*.psd1
+!/build-support/fix-generated-analysis.ps1

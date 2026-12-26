@@ -1,0 +1,6 @@
+# Repair CubeIDE analysis targets before the generated makefiles are included.
+# The script changes Debug builds only and leaves unchanged files untouched.
+h7_analysis_fix_status := $(shell powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ../build-support/fix-generated-analysis.ps1)
+ifneq ($(strip $(h7_analysis_fix_status)),OK)
+$(error Failed to correct CubeIDE generated analysis targets)
+endif
