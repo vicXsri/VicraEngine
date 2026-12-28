@@ -114,6 +114,12 @@ Status_TypeDef TSC2007_MapToDisplay(TSC2007_RawTouch* raw, TSC2007_LvglTouch* po
 	return ARM_OK;
 }
 
+static TSC2007_Diagnostics touch_diagnostics;
+void TSC2007_GetDiagnostics(TSC2007_Diagnostics *snapshot)
+{
+    if(snapshot)*snapshot=touch_diagnostics;
+}
+
 Status_TypeDef TSC2007_GetlvglTouchMap(I2C_HandleTypeDef* hi2c, TSC2007_LvglTouch* point){
 	TSC2007_RawTouch raw;
 
@@ -122,9 +128,12 @@ Status_TypeDef TSC2007_GetlvglTouchMap(I2C_HandleTypeDef* hi2c, TSC2007_LvglTouc
 	}
 
 	if(TSC2007_GetRawTouch(hi2c, &raw) != ARM_OK){
+        ++touch_diagnostics.errors;touch_diagnostics.last_error=1;
 		return ARM_ERROR;
 	}
 
+    ++touch_diagnostics.samples;touch_diagnostics.last_error=0;
+    touch_diagnostics.raw_x=raw.x;touch_diagnostics.raw_y=raw.y;touch_diagnostics.z1=raw.z1;touch_diagnostics.z2=raw.z2;touch_diagnostics.pressed=raw.pressed;
 	return TSC2007_MapToDisplay(&raw, point);
 
 }

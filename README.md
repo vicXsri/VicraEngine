@@ -23,14 +23,15 @@ TLV320DAC3100 audio codec and MAX17048 battery gauge.
 
 1. Clone or download this repository.
 2. In STM32CubeIDE, use **File > Import > General > Existing Projects into Workspace**.
-3. Select this folder and import `Retro_Console`.
+3. Select this folder and import `vicra_console`.
 4. Build the Debug configuration, then configure your ST-LINK connection to flash.
 
 Keep `makefile.init` and `build-support`: they help prevent unnecessary rebuilds.
 
 ## Project folders
 
-* `Retro Gaming Console`: screens, navigation and audio player
+* `vicra_config.h`: build options such as audio, storage and external RAM
+* `vicra_engine`: screens, game loader, navigation and audio player. Each module keeps headers in `inc` and code in `src`
 * `library/gui`: STM32 display and LVGL integration
 * `library/lvgl`: bundled LVGL source
 * `library`: hardware drivers and supporting libraries

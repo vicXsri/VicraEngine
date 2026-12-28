@@ -6,16 +6,18 @@
  */
 
 #include "main.h"
+#include "vicra_config.h"
 
 #include "special_includes.h"
 #include "fatfs.h"
-#include "retro_console.h"
-#include "Settings/settings_screen.h"
-#include "Audio/inc/boot_audio.h"
+#include "vicra_console.h"
+#include "console_settings.h"
+#include "vicra_stm32.h"
+#include "settings_screen.h"
+#include "boot_audio.h"
 #include "gui_runtime.h"
-#include "Common/battery_status.h"
-
-#define fb_size	480 * 272 * 3
+#include "battery_status.h"
+#define fb_size (480U * 272U * (VICRA_EXTERNAL_RAM ? 3U : 2U))
 
 void SystemSetup(void);
 void SystemClock_Config(void);
@@ -60,11 +62,17 @@ TIM_HandleTypeDef htim12;
 uint8_t display_brightness = 5U;
 
 
-__attribute__((section(".sdram"), aligned(32)))
+#if VICRA_EXTERNAL_RAM
+__attribute__((section(".sdram"),aligned(32)))
+#else
+__attribute__((section(".framebuffer"),aligned(32)))
+#endif
 uint8_t layer0_fb[fb_size];
 
-__attribute__((section(".sdram"), aligned(32)))
+#if VICRA_FRAMEBUFFERS == 2
+__attribute__((section(".sdram"),aligned(32)))
 uint8_t layer1_fb[fb_size];
+#endif
 
 const uint8_t *ext = (const uint8_t *)0x90000000;
 volatile uint32_t *sdram = (volatile uint32_t *)0xC0000000;
@@ -97,7 +105,9 @@ int main(void)
 
 	M_QSPI_Init();
 
+#if VICRA_EXTERNAL_RAM
 	M_FMC_Init();
+#endif
 
 	M_USART1_Init();
 
@@ -113,11 +123,16 @@ int main(void)
 
 	MX_TIM12_Init();
 
-	Display_SetBrightness(display_brightness);
 
-	W25Qxx_Init();
+    W25Qxx_Init();
+    if(!console_settings_init_platform()) printf("Settings flash unavailable; using RAM defaults\r\n");
+    Display_SetBrightness((console_settings_get()->brightness+5U)/10U);
+    audio_select_volume_profile(0U);
+    audio_select_aux(console_settings_get()->output==RETRO_AUDIO_AUX);
 
+#if VICRA_EXTERNAL_RAM
 	W9825G6xx_Init();
+#endif
 
 	M_SDMMC1_Init();
 
@@ -128,6 +143,7 @@ int main(void)
 	/* Allow the audio board to settle after power on. */
 	delay(500);
 
+#if VICRA_AUDIO
 	TLV320_Init();
 
     if(!audio_init()) {
@@ -141,6 +157,7 @@ int main(void)
     	audio_codec_ready();
     }
 
+#endif
 
 	printf("Hello from Retro Console :) !!\r\n");
 
@@ -151,12 +168,14 @@ int main(void)
     audio_storage_ready(res == FR_OK);
 
 	lvgl_init();
+    /* The card supplies games. The console can boot independently. */
     retro_console_start();
-    retro_console_set_battery(0);
+    retro_console_set_battery(255U);
     gui_runtime_start();
 
     while(1) {
         audio_process();
+        retro_console_process();
         gui_process();
         audio_process();
         battery_process();

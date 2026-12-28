@@ -1,0 +1,2 @@
+# Rebuild dependents after a configuration change, including generated CubeIDE objects.
+$(OBJS): ../vicra_config.h

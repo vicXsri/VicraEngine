@@ -31,6 +31,14 @@ void my_flush_cb(lv_display_t * disp, const lv_area_t * area, uint8_t * px_map);
 void my_touchpad_read(lv_indev_t *indev, lv_indev_data_t *data);
 void lvgl_init(void);
 void lvgl_ltdc_reload_complete(void);
+bool engine_display_active(void);
+bool gui_rgb565_active(void);
+void engine_display_compose(bool active);
+bool engine_display_dma_available(void);
+bool engine_display_begin(void);
+bool engine_display_ready(void);
+bool engine_display_present(uint8_t *pixels);
+bool engine_display_end(void);
 void lvgl_helloWorld(void);
 void lvgl_start(void);
 

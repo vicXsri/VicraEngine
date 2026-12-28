@@ -9,6 +9,7 @@
 #define EXTSENSOR_INC_W25QXX_H_
 
 #include "qspi.h"
+#include <stdbool.h>
 
 #define W25Qxx_INST_JedecId				0x9F
 #define W25Qxx_READ_SR2					0x35
@@ -73,4 +74,10 @@ Status_TypeDef W25Qxx_ReadQE(uint8_t* qereg);
 Status_TypeDef W25Qxx_Fast_ReadIO(void);
 void W25Qxx_Set_Address_Mode(void);
 Status_TypeDef W25Qxx_Init(void);
+bool W25Qxx_StorageBegin(void);
+void W25Qxx_StorageEnd(void);
+bool W25Qxx_StorageRead(uint32_t address,void *data,unsigned bytes);
+bool W25Qxx_StorageProgram(uint32_t address,const void *data,unsigned bytes);
+bool W25Qxx_StorageErase(uint32_t address);
+int W25Qxx_StorageBusy(void);
 #endif /* EXTSENSOR_INC_W25QXX_H_ */

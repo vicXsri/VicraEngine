@@ -6,16 +6,21 @@
  */
 
 #include "main.h"
+#include "vicra_config.h"
 #include "tsc2007.h"
 #include "test_gui.h"
+#include "vicra_engine.h"
+#include "console_settings.h"
 #include "max17048.h"
 #include "lsm6ds3.h"
 #include "lvgl.h"
 
-#define fb_size							480U * 272U * 3U
+#define fb_size							480U * 272U * (VICRA_EXTERNAL_RAM ? 3U : 2U)
 
 #define LCD_W        					480U
-#define BPP              			  	3U
+static unsigned display_bpp=3U;
+#define BPP display_bpp
+bool gui_rgb565_active(void){return display_bpp==2U;}
 #define CACHE_LINE_SIZEE              	32U
 
 lv_display_t * disp;
@@ -39,12 +44,58 @@ lv_indev_t * indev_touch;
 extern I2C_HandleTypeDef  hi2c1;
 
 extern uint8_t layer0_fb[fb_size];
+#if VICRA_FRAMEBUFFERS == 2
 extern uint8_t layer1_fb[fb_size];
+#endif
 
 extern LTDC_HandleTypeDef hltdc;
 extern volatile uint8_t tsc2007_irq_pending;
 
 static lv_display_t * volatile ltdc_pending_display;
+
+/* The engine owns scanout during gameplay; LVGL owns it in the console shell. */
+static bool engine_scanout;
+static bool engine_composing;
+void engine_display_compose(bool active){engine_composing=active;}
+bool engine_display_dma_available(void){return engine_scanout || engine_composing;}
+static volatile bool engine_swap_pending;
+static uint32_t engine_fps_started,engine_fps_frames,engine_last_present;
+
+bool engine_display_active(void) {return engine_scanout;}
+bool engine_display_begin(void)
+{
+#if VICRA_FRAMEBUFFERS == 1
+    return false; /* Shell and games share the one fixed scanout buffer. */
+#endif
+    if(engine_scanout) return true;
+    if(ltdc_pending_display) return false;
+    lv_timer_pause(lv_display_get_refr_timer(lv_display_get_default()));
+    engine_scanout=true;
+    engine_swap_pending=false;
+    engine_fps_started=engine_last_present=lv_tick_get();
+    engine_fps_frames=0;
+    return true;
+}
+bool engine_display_ready(void) {return engine_scanout && !engine_swap_pending;}
+bool engine_display_present(uint8_t *pixels)
+{
+    if(!engine_display_ready()) return false;
+    SCB_D_CACHE_CLEAN_BY_ADDR((uint32_t)pixels,LCD_W*272U*BPP);
+    hltdc.Instance->ICR=1UL<<3U;
+    engine_swap_pending=true;
+    LTDC_SetLayerAddress(&hltdc,0,(uint32_t)pixels);
+    LTDC_Reload(&hltdc,0);
+    return true;
+}
+bool engine_display_end(void)
+{
+    if(!engine_scanout) return true;
+    if(engine_swap_pending) return false;
+    engine_scanout=false;
+    lv_obj_invalidate(lv_screen_active());
+    lv_timer_resume(lv_display_get_refr_timer(lv_display_get_default()));
+    return true;
+}
 
 static void lvgl_sleep_ms(uint32_t ms)
 {
@@ -65,6 +116,20 @@ static void ltdc_flush_wait(lv_display_t *display)
 
 void lvgl_ltdc_reload_complete(void)
 {
+    if(engine_scanout && engine_swap_pending) {
+        uint32_t now=lv_tick_get();
+        uint32_t gap=(now-engine_last_present)*1000U;
+        if(gap>vicra_stats.max_present_gap_us) vicra_stats.max_present_gap_us=gap;
+        engine_last_present=now;
+        ++vicra_stats.presented_frames;
+        ++engine_fps_frames;
+        if(now-engine_fps_started>=1000U) {
+            vicra_stats.fps_x100=engine_fps_frames*100000U/(now-engine_fps_started);
+            engine_fps_frames=0;engine_fps_started=now;
+        }
+        engine_swap_pending=false;
+        SCB_D_CACHE_CLEAN_BY_ADDR((uint32_t)&vicra_stats,sizeof(vicra_stats));
+    }
     lv_display_t *display = ltdc_pending_display;
     if(display != NULL) {
         lv_display_flush_ready(display);
@@ -108,6 +173,13 @@ void clean_fb_area(uint8_t *fb, const lv_area_t *area)
 void my_flush_cb(lv_display_t *display, const lv_area_t *area, uint8_t *px_map)
 {
     LV_UNUSED(area);
+#if VICRA_FRAMEBUFFERS == 1
+    SCB_D_CACHE_CLEAN_BY_ADDR((uint32_t)px_map,LCD_W*272U*BPP);
+    lv_display_flush_ready(display);
+    return;
+#endif
+    /* A forced LVGL refresh must never steal the engine's vblank handshake. */
+    if(engine_scanout) {lv_display_flush_ready(display); return;}
     /* DIRECT mode may flush several areas; swap only the completed frame. */
     if(!lv_display_flush_is_last(display)) {
         lv_display_flush_ready(display);
@@ -115,7 +187,7 @@ void my_flush_cb(lv_display_t *display, const lv_area_t *area, uint8_t *px_map)
     }
 
     /* Includes the regions LVGL synchronized between the two buffers. */
-    SCB_D_CACHE_CLEAN_BY_ADDR((uint32_t)px_map, sizeof(layer0_fb));
+    SCB_D_CACHE_CLEAN_BY_ADDR((uint32_t)px_map,LCD_W*272U*BPP);
     hltdc.Instance->ICR = (1UL << 3U);
     ltdc_pending_display = display;
     LTDC_SetLayerAddress(&hltdc, 0, (uint32_t)px_map);
@@ -162,7 +234,10 @@ void lvgl_init(void){
     disp = lv_display_create(480, 272);
 
 	/* Set color format */
-    lv_display_set_color_format(disp, LV_COLOR_FORMAT_RGB888);
+    display_bpp=VICRA_EXTERNAL_RAM?(console_settings_get()->reserved[1]?2U:3U):2U;
+    hltdc.LayerCfg[0].PixelFormat=display_bpp==2U?LTDC_PIXELFORMAT_RGB565:LTDC_PIXELFORMAT_RGB888;
+    LTDC_ConfigLayer(&hltdc,&hltdc.LayerCfg[0],0U);LTDC_Reload(&hltdc,0U);
+    lv_display_set_color_format(disp,display_bpp==2U?LV_COLOR_FORMAT_RGB565:LV_COLOR_FORMAT_RGB888);
 
     /* Set the flush */
     lv_display_set_flush_cb(disp, my_flush_cb);
@@ -172,7 +247,11 @@ void lvgl_init(void){
     NVIC_Enable(LTDC_IRQn);
 
     /* Set the layer buffers */
-    lv_display_set_buffers(disp, layer1_fb, layer0_fb, sizeof(layer0_fb), LV_DISPLAY_RENDER_MODE_DIRECT);
+#if VICRA_FRAMEBUFFERS == 2
+    lv_display_set_buffers(disp,layer1_fb,layer0_fb,LCD_W*272U*BPP,LV_DISPLAY_RENDER_MODE_DIRECT);
+#else
+    lv_display_set_buffers(disp,layer0_fb,NULL,LCD_W*272U*BPP,LV_DISPLAY_RENDER_MODE_DIRECT);
+#endif
 
     indev_touch = lv_indev_create();
     lv_indev_set_type(indev_touch, LV_INDEV_TYPE_POINTER);
@@ -408,16 +487,19 @@ void lvgl_start(void){
 }
 
 
-void set_color(uint64_t start, uint64_t stop, uint8_t r, uint8_t g, uint8_t b){
-
-	for (uint32_t i = start; i <= stop; i += 3) {
-	    layer0_fb[i + 0] = b; // R
-	    layer0_fb[i + 1] = g; // B
-	    layer0_fb[i + 2] = r; // G
-	}
-
+void set_color(uint64_t start,uint64_t stop,uint8_t r,uint8_t g,uint8_t b)
+{
+    for(uint64_t pixel=start/3U;pixel<=stop/3U && pixel<480U*272U;pixel++){
+        if(display_bpp==2U){
+            uint16_t value=((uint16_t)(r>>3)<<11)|((uint16_t)(g>>2)<<5)|(b>>3);
+            ((uint16_t *)layer0_fb)[pixel]=value;
+        }else{
+            layer0_fb[pixel*3U]=b;
+            layer0_fb[pixel*3U+1U]=g;
+            layer0_fb[pixel*3U+2U]=r;
+        }
+    }
 }
-
 void VIBGYOR_fb(void){
     /* Violet : rows   0 -  38 */
     set_color(0,      56157, 148,   0, 211);

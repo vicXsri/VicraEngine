@@ -1821,7 +1821,7 @@ void gen_numname (
 		if (c > '9') c += 7;
 		ns[i--] = c;
 		seq /= 16;
-	} while (seq);
+	} while (seq && i); /* Reserve ns[0] for the tilde, even for a full-width UINT. */
 	ns[i] = '~';
 
 	/* Append the number */

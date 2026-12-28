@@ -42,6 +42,14 @@ typedef struct
 } TSC2007_LvglTouch;
 
 
+/* Last conversion snapshot: read-only diagnostics, no additional I2C reads. */
+typedef struct {
+    uint16_t raw_x,raw_y,z1,z2;
+    uint32_t samples,errors;
+    uint8_t pressed,last_error;
+} TSC2007_Diagnostics;
+void TSC2007_GetDiagnostics(TSC2007_Diagnostics *snapshot);
+
 Status_TypeDef TSC2007_ReadCommand(I2C_HandleTypeDef *hi2c, uint8_t cmd, uint16_t *value);
 
 int16_t TSC2007_MapValue(int32_t val, int32_t in_min, int32_t in_max,

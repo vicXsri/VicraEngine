@@ -59,3 +59,8 @@ agents.md
 *.psm1
 *.psd1
 !/build-support/fix-generated-analysis.ps1
+
+# Packed boot and Home music is not distributed. Only the internal audio
+# storage option needs these files; the default build plays music from SD.
+/vicra_engine/Audio/src/embedded/boot_sound.c
+/vicra_engine/Audio/src/embedded/home_sound.c
